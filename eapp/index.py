@@ -1,6 +1,6 @@
 from datetime import date
 import math
-from flask import redirect, render_template, request
+from flask import jsonify, redirect, render_template, request
 from flask_login import current_user, login_user, logout_user
 from eapp import app, dao, login, utils
 
@@ -92,6 +92,74 @@ def register_process():
         return redirect('/login')
     return render_template('register.html', msg=msg)
 
+
+def _nap_du_lieu_lich_chon(ma_chon_raw):
+    form_data = {'ngay_hen': date.today().strftime('%Y-%m-%d'), 'gio_bat_dau': '14:00'}
+    lich_chon = dao.lay_lich_hen_theo_ma(int(ma_chon_raw)) if (ma_chon_raw or '').isdigit() else None
+    if lich_chon:
+        form_data = {
+            'ma_lich_hen': str(lich_chon.ma_lich_hen),
+            'ho_ten': lich_chon.khach_hang.ho_ten,
+            'so_dien_thoai': lich_chon.khach_hang.so_dien_thoai,
+            'email': lich_chon.khach_hang.email or '',
+            'ma_dich_vu': lich_chon.ma_dich_vu,
+            'ngay_hen': lich_chon.ngay_hen.strftime('%Y-%m-%d'),
+            'gio_bat_dau': lich_chon.gio_bat_dau.strftime('%H:%M'),
+            'ma_ky_thuat_vien': str(lich_chon.ma_ky_thuat_vien or ''),
+        }
+    return lich_chon, form_data
+
+
+@app.route('/api/ktv-kha-dung')
+@utils.role_required('LE_TAN', 'QUAN_TRI_VIEN')
+def api_ktv_kha_dung():
+    ngay = dao.phan_tich_ngay(request.args.get('ngay_hen', ''))
+    ds = dao.lay_danh_sach_ktv_kha_dung(ngay_hen=ngay)
+    return jsonify([
+        {
+            'ma_ktv': item['ktv'].ma_nguoi_dung,
+            'ho_ten': item['ktv'].ho_ten,
+            'so_khach': item['so_khach'],
+            'gioi_han': item['gioi_han'],
+            'con_slot': item['con_slot'],
+        }
+        for item in ds
+    ])
+
+
+@app.route('/le-tan/dat-lich', methods=['GET', 'POST'])
+@utils.role_required('LE_TAN', 'QUAN_TRI_VIEN')
+def le_tan_dat_lich():
+    thong_bao, thanh_cong, lich_chon = None, True, None
+    if request.method == 'POST':
+        form_data = request.form.to_dict()
+        thanh_cong, thong_bao, lh = dao.xu_ly_dat_lich(
+            thong_tin_lich=form_data,
+            ma_ktv=form_data.get('ma_ky_thuat_vien'),
+            ma_le_tan=current_user.ma_nguoi_dung,
+        )
+        if thanh_cong and lh:
+            lich_chon, form_data['ma_lich_hen'] = lh, str(lh.ma_lich_hen)
+    else:
+        lich_chon, form_data = _nap_du_lieu_lich_chon(request.args.get('ma_lich_hen', ''))
+
+    ngay_loc = request.args.get('ngay_loc', '')
+    trang_thai = request.args.get('trang_thai', 'Tất cả')
+    ngay_dem = dao.phan_tich_ngay(form_data.get('ngay_hen', ''))
+    return render_template(
+        'dat_lich.html',
+        ds_lich_hen=dao.tai_danh_sach_dat_lich(ngay_loc=ngay_loc, trang_thai=trang_thai),
+        ds_dich_vu=dao.load_dich_vu(),
+        ds_ktv=dao.lay_danh_sach_ktv_kha_dung(ngay_hen=ngay_dem),
+        quy_dinh=dao.lay_quy_dinh_hien_hanh(),
+        lich_chon=lich_chon,
+        form_data=form_data,
+        ngay_loc=ngay_loc,
+        trang_thai=trang_thai,
+        ngay_mac_dinh=date.today().strftime('%Y-%m-%d'),
+        thong_bao=thong_bao,
+        thanh_cong=thanh_cong,
+    )
 
 if __name__ == '__main__':
     app.run(debug=True)

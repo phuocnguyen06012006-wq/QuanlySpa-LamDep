@@ -3,8 +3,10 @@ import re
 from sqlalchemy.exc import SQLAlchemyError
 from eapp import app, db
 from eapp.models import (
-    DichVu, KhachHang, LichHen, NguoiDung, QuyDinh, VaiTro, bam_mat_khau
+    DichVu, KhachHang, LichHen, NguoiDung, QuyDinh, VaiTro, bam_mat_khau, NhanVien
 )
+from sqlalchemy import and_, func
+from eapp.utils import CongSendGrid
 
 EMAIL_REGEX = r'[^@\s]+@[^@\s]+\.[^@\s]+'
 
@@ -158,9 +160,193 @@ def lay_lich_hen_cua_khach(ma_khach_hang):
         .all()
     )
 
+def phan_tich_ngay(ngay_str):
+    try:
+        return datetime.strptime((ngay_str or '').strip(), '%Y-%m-%d').date()
+    except ValueError:
+        return date.today()
+
+
+def lay_lich_hen_theo_ma(ma_lich_hen):
+    return db.session.get(LichHen, int(ma_lich_hen))
+
+
+def tai_danh_sach_dat_lich(ngay_loc=None, trang_thai=None):
+    query = LichHen.query
+    if ngay_loc and ngay_loc.strip():
+        try:
+            ngay = datetime.strptime(ngay_loc.strip(), '%Y-%m-%d').date()
+            query = query.filter(LichHen.ngay_hen == ngay)
+        except ValueError:
+            pass
+    if trang_thai and trang_thai.strip() and trang_thai != 'Tất cả':
+        query = query.filter(LichHen.trang_thai == trang_thai.strip())
+    return query.order_by(LichHen.ngay_hen.desc(), LichHen.gio_bat_dau.asc()).all()
+
+
+def lay_danh_sach_ktv_kha_dung(ngay_hen=None):
+    ngay = ngay_hen or date.today()
+    qd = lay_quy_dinh_hien_hanh()
+    rows = (
+        db.session.query(NhanVien, func.count(LichHen.ma_lich_hen))
+        .join(VaiTro, NhanVien.ma_vai_tro == VaiTro.ma_vai_tro)
+        .outerjoin(
+            LichHen,
+            and_(
+                LichHen.ma_ky_thuat_vien == NhanVien.ma_nguoi_dung,
+                LichHen.ngay_hen == ngay,
+                LichHen.trang_thai.in_(['Đã xác nhận', 'Hoàn thành']),
+            ),
+        )
+        .filter(VaiTro.ten_vai_tro == 'KY_THUAT_VIEN')
+        .group_by(NhanVien.ma_nguoi_dung, NguoiDung.ma_nguoi_dung)
+        .order_by(NhanVien.ma_nguoi_dung.asc())
+        .all()
+    )
+    return [
+        {
+            'ktv': ktv,
+            'so_khach': int(so_khach),
+            'gioi_han': qd.gioi_han_khach_ngay,
+            'con_slot': int(so_khach) < qd.gioi_han_khach_ngay,
+        }
+        for ktv, so_khach in rows
+    ]
+
+
+def _kiem_tra_trung_ky_thuat_vien(ma_ktv, lich_moi, bo_qua_id=None):
+    query = db.session.query(LichHen.ma_lich_hen).filter(
+        LichHen.ma_ky_thuat_vien == ma_ktv,
+        LichHen.ngay_hen == lich_moi.ngay_hen,
+        LichHen.trang_thai.in_(['Đã xác nhận', 'Hoàn thành']),
+        LichHen.gio_bat_dau < lich_moi.gio_ket_thuc,
+        LichHen.gio_ket_thuc > lich_moi.gio_bat_dau,
+    )
+    if bo_qua_id is not None:
+        query = query.filter(LichHen.ma_lich_hen != int(bo_qua_id))
+    return query.first() is not None
+
+
+def _tim_hoac_tao_khach_tai_quay(ho_ten, sdt, email=None):
+    kh = KhachHang.query.filter(KhachHang.so_dien_thoai == sdt).first()
+    if kh:
+        kh.cap_nhat_thong_tin(ho_ten=ho_ten, email=email)
+        return kh
+
+    vt_kh = VaiTro.query.filter_by(ten_vai_tro='KHACH_HANG').first()
+    kh_moi = KhachHang(
+        ho_ten=ho_ten,
+        so_dien_thoai=sdt,
+        email=email or None,
+        ten_dang_nhap=None,
+        mat_khau=None,
+        ma_vai_tro=vt_kh.ma_vai_tro,
+        ngay_dang_ky=date.today(),
+        ghi_chu='Khách đặt trực tiếp tại quầy',
+    )
+    db.session.add(kh_moi)
+    db.session.flush()
+    return kh_moi
+
+
+def _validate_du_lieu_dat_lich(thong_tin_lich, ma_ktv_raw):
+    ho_ten = (thong_tin_lich.get('ho_ten') or '').strip()
+    sdt = (thong_tin_lich.get('so_dien_thoai') or '').strip()
+    email = (thong_tin_lich.get('email') or '').strip() or None
+    ma_dv = (thong_tin_lich.get('ma_dich_vu') or '').strip()
+    ngay, gio = _phan_tich_ngay_gio(
+        thong_tin_lich.get('ngay_hen', ''),
+        thong_tin_lich.get('gio_bat_dau', ''),
+    )
+    if not ho_ten or not sdt or not re.fullmatch(r'0\d{9,10}', sdt):
+        return False, 'Họ tên không được trống và số điện thoại phải gồm 10–11 chữ số.', None
+    if email and not re.fullmatch(EMAIL_REGEX, email):
+        return False, 'Địa chỉ email không đúng định dạng.', None
+    dv = get_dich_vu_by_id(ma_dv) if ma_dv else None
+    if not dv or not ngay or not gio:
+        return False, 'Vui lòng chọn dịch vụ, ngày hẹn và giờ bắt đầu hợp lệ.', None
+    try:
+        ma_ktv = int(ma_ktv_raw)
+    except (TypeError, ValueError):
+        return False, 'Vui lòng chọn kỹ thuật viên phụ trách.', None
+    ktv = db.session.get(NhanVien, ma_ktv)
+    if not ktv or ktv.vai_tro.ten_vai_tro != 'KY_THUAT_VIEN':
+        return False, 'Kỹ thuật viên được chọn không hợp lệ.', None
+
+    return True, '', {
+        'ho_ten': ho_ten, 'sdt': sdt, 'email': email,
+        'dv': dv, 'ngay': ngay, 'gio': gio, 'ktv': ktv,
+    }
+
+
+def _gui_email_sau_dat_lich(lh, parsed, kh):
+    email_nhan = parsed['email'] or kh.email
+    if not email_nhan:
+        return f'Đã lưu lịch hẹn #LH-{lh.ma_lich_hen} thành công ở trạng thái "Đã xác nhận".'
+
+    ok_mail, _ = CongSendGrid.gui_email_xac_nhan(email_nhan, {
+        'ma_lich_hen': lh.ma_lich_hen,
+        'ten_dich_vu': parsed['dv'].ten_dich_vu,
+        'ngay_hen': lh.ngay_hen.strftime('%d/%m/%Y'),
+        'gio_bat_dau': lh.gio_bat_dau.strftime('%H:%M'),
+    })
+    if not ok_mail:
+        return (
+            f'Đã lưu lịch hẹn #LH-{lh.ma_lich_hen} ở trạng thái "Đã xác nhận", '
+            'nhưng gửi email qua SendGrid thất bại — Lễ tân vui lòng liên hệ trực tiếp với khách.'
+        )
+    return f'Đã lưu lịch hẹn #LH-{lh.ma_lich_hen} ("Đã xác nhận") và gửi email xác nhận qua SendGrid.'
+
+
+def _kiem_tra_rang_buoc_lich(lh, kh, parsed, qd, bo_qua_id):
+    with db.session.no_autoflush:
+        if _kiem_tra_trung_khach_hang(kh.ma_nguoi_dung, lh, bo_qua_id=bo_qua_id):
+            return 'Từ chối lập lịch: Khách hàng bị trùng khung giờ trong ngày.'
+        if _kiem_tra_trung_ky_thuat_vien(parsed['ktv'].ma_nguoi_dung, lh, bo_qua_id=bo_qua_id):
+            return f"Từ chối lập lịch: Kỹ thuật viên {parsed['ktv'].ho_ten} bị trùng giờ thực hiện."
+        if not parsed['ktv'].kiem_tra_gioi_han_ngay(parsed['ngay'], qd.gioi_han_khach_ngay, bo_qua_id=bo_qua_id):
+            return f"Từ chối lập lịch: Kỹ thuật viên {parsed['ktv'].ho_ten} đã đạt giới hạn {qd.gioi_han_khach_ngay} khách/ngày."
+    return ''
+
+
+def xu_ly_dat_lich(thong_tin_lich, ma_ktv, ma_le_tan):
+    hop_le, err, parsed = _validate_du_lieu_dat_lich(thong_tin_lich, ma_ktv)
+    if not hop_le:
+        return False, err, None
+
+    try:
+        ma_raw = (thong_tin_lich.get('ma_lich_hen') or '').strip()
+        lh = lay_lich_hen_theo_ma(int(ma_raw)) if ma_raw.isdigit() else None
+        if lh:
+            if lh.trang_thai in ('Hoàn thành', 'Đã hủy'):
+                return False, 'Lịch hẹn đã kết thúc hoặc đã hủy, không thể duyệt lại.', None
+            kh, bo_qua_id = lh.khach_hang, lh.ma_lich_hen
+            kh.cap_nhat_thong_tin(ho_ten=parsed['ho_ten'], so_dien_thoai=parsed['sdt'], email=parsed['email'])
+        else:
+            kh = _tim_hoac_tao_khach_tai_quay(parsed['ho_ten'], parsed['sdt'], parsed['email'])
+            lh, bo_qua_id = LichHen(ma_khach_hang=kh.ma_nguoi_dung, kenh_dat='Tại quầy'), None
+
+        lh.ma_dich_vu, lh.ngay_hen, lh.gio_bat_dau = parsed['dv'].ma_dich_vu, parsed['ngay'], parsed['gio']
+        lh.tinh_gio_ket_thuc(parsed['dv'].thoi_luong_mac_dinh)
+
+        loi_rb = _kiem_tra_rang_buoc_lich(lh, kh, parsed, lay_quy_dinh_hien_hanh(), bo_qua_id)
+        if loi_rb:
+            db.session.rollback()
+            return False, loi_rb, None
+
+        if bo_qua_id is None:
+            db.session.add(lh)
+        lh.ma_le_tan, lh.ma_ky_thuat_vien = int(ma_le_tan), parsed['ktv'].ma_nguoi_dung
+        lh.cap_nhat_trang_thai('Đã xác nhận')
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        return False, 'Lỗi kết nối cơ sở dữ liệu, đã hủy thao tác đặt lịch.', None
+
+    return True, _gui_email_sau_dat_lich(lh, parsed, kh), lh
 
 if __name__ == '__main__':
-    with app.app_context():
-        print('So dich vu:', count_dich_vu())
-        print('Dang nhap admin:', authorize('admin', '123456'))
-        print('Dang nhap sai:', authorize('admin', 'sai'))
+ with app.app_context():
+    print('So dich vu:', count_dich_vu())
+    print('Dang nhap admin:', authorize('admin', '123456'))
+    print('Dang nhap sai:', authorize('admin', 'sai'))

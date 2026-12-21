@@ -29,6 +29,53 @@ function chonDichVuDatOnline(maDichVu) {
   }
 }
 
+function chonCheDoDatLich(cheDo) {
+  const maLichInput = document.getElementById('txtMaLichHen');
+  if (cheDo === 'tai_quay' && maLichInput) {
+    maLichInput.value = '';
+    const txtHoTen = document.getElementById('txtHoTen');
+    const txtSDT = document.getElementById('txtSoDienThoai');
+    const txtEmail = document.getElementById('txtEmail');
+    if (txtHoTen) txtHoTen.value = '';
+    if (txtSDT) txtSDT.value = '';
+    if (txtEmail) txtEmail.value = '';
+  }
+}
+
+function capNhatKtvTheoNgay() {
+  const txtNgay = document.getElementById('txtNgayHen');
+  const cbKTV = document.getElementById('cbKTV');
+  if (!txtNgay || !cbKTV || !txtNgay.value) return;
+
+  const dangChon = cbKTV.value;
+  fetch(`/api/ktv-kha-dung?ngay_hen=${encodeURIComponent(txtNgay.value)}`)
+    .then(res => res.json())
+    .then(ds => {
+      if (!Array.isArray(ds)) return;
+      cbKTV.innerHTML = '';
+      ds.forEach(item => {
+        const opt = document.createElement('option');
+        opt.value = String(item.ma_ktv);
+        const trangThai = item.con_slot ? 'Khả dụng' : `Đã đủ ${item.gioi_han} khách`;
+        opt.textContent = `${item.ho_ten} (${item.so_khach}/${item.gioi_han} khách - ${trangThai})`;
+        if (String(item.ma_ktv) === String(dangChon)) {
+          opt.selected = true;
+        }
+        cbKTV.appendChild(opt);
+      });
+    });
+}
+
+function nhapLaiFormDatLich() {
+  const form = document.getElementById('frmDatLichLeTan');
+  if (!form) return;
+  form.reset();
+  const rdoTaiQuay = document.getElementById('rdoTaiQuay');
+  if (rdoTaiQuay) rdoTaiQuay.checked = true;
+  chonCheDoDatLich('tai_quay');
+  tinhGioKetThucUI();
+}
+
 window.addEventListener('DOMContentLoaded', () => {
   tinhGioKetThucUI();
 });

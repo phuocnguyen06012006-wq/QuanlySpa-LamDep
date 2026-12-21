@@ -1,0 +1,172 @@
+{% extends 'layout/base.html' %}
+
+{% block title %}Lập danh sách đặt lịch - Quản lý Spa{% endblock %}
+
+{% block content %}
+<h2 class="text-center fw-bold pb-2 mb-3 border-bottom">LẬP DANH SÁCH ĐẶT LỊCH</h2>
+
+<div class="row g-3">
+    <div class="col-lg-7">
+        <div class="card h-100">
+            <div class="card-header bg-light d-flex justify-content-between align-items-center flex-wrap">
+                <span class="fw-bold me-2">Danh sách đặt lịch</span>
+                <form method="get" action="/le-tan/dat-lich" class="d-flex align-items-center flex-wrap">
+                    <input type="date" class="form-control form-control-sm w-auto me-2 my-1"
+                           name="ngay_loc" value="{{ ngay_loc or '' }}">
+                    <select class="form-select form-select-sm w-auto me-2 my-1" name="trang_thai">
+                        {% for tt in ['Tất cả', 'Chờ xác nhận', 'Đã xác nhận', 'Hoàn thành', 'Đã hủy'] %}
+                        <option value="{{ tt }}" {% if trang_thai == tt %}selected{% endif %}>{{ tt }}</option>
+                        {% endfor %}
+                    </select>
+                    <button type="submit" class="btn btn-secondary btn-sm my-1" id="btLoc">Lọc</button>
+                </form>
+            </div>
+
+            <div class="card-body p-2">
+                <div class="table-responsive">
+                    <table class="table table-bordered table-hover table-sm align-middle small mb-0">
+                        <thead class="table-light text-nowrap">
+                            <tr>
+                                <th>STT</th>
+                                <th>Họ tên khách</th>
+                                <th>Dịch vụ</th>
+                                <th>Kỹ thuật viên</th>
+                                <th>Thời gian</th>
+                                <th>Kênh</th>
+                                <th>Trạng thái</th>
+                                <th>Thao tác</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for lh in ds_lich_hen %}
+                            {% set dang_chon = lich_chon and lh.ma_lich_hen == lich_chon.ma_lich_hen %}
+                            <tr class="{% if dang_chon %}table-primary fw-bold{% endif %}">
+                                <td>{{ loop.index }}</td>
+                                <td>{{ lh.khach_hang.ho_ten }}</td>
+                                <td>{{ lh.dich_vu.ten_dich_vu }}</td>
+                                <td>{{ lh.ky_thuat_vien.ho_ten if lh.ky_thuat_vien else '(Chưa gán)' }}</td>
+                                <td>{{ lh.ngay_hen.strftime('%d/%m') }} ({{ lh.gio_bat_dau.strftime('%H:%M') }} - {{ lh.gio_ket_thuc.strftime('%H:%M') }})</td>
+                                <td>{{ lh.kenh_dat }}</td>
+                                <td>{{ lh.trang_thai }}</td>
+                                <td class="text-nowrap">
+                                    {% if dang_chon %}
+                                        <a class="btn btn-primary btn-sm py-0 px-2 text-nowrap"
+                                           href="/le-tan/dat-lich?ma_lich_hen={{ lh.ma_lich_hen }}{% if ngay_loc %}&ngay_loc={{ ngay_loc }}{% endif %}{% if trang_thai %}&trang_thai={{ trang_thai }}{% endif %}">Đang chọn</a>
+                                    {% elif lh.trang_thai == 'Chờ xác nhận' %}
+                                        <a class="btn btn-outline-primary btn-sm py-0 px-2 text-nowrap"
+                                           href="/le-tan/dat-lich?ma_lich_hen={{ lh.ma_lich_hen }}{% if ngay_loc %}&ngay_loc={{ ngay_loc }}{% endif %}{% if trang_thai %}&trang_thai={{ trang_thai }}{% endif %}">Chọn</a>
+                                    {% else %}
+                                        <a class="btn btn-outline-secondary btn-sm py-0 px-2 text-nowrap"
+                                           href="/le-tan/dat-lich?ma_lich_hen={{ lh.ma_lich_hen }}{% if ngay_loc %}&ngay_loc={{ ngay_loc }}{% endif %}{% if trang_thai %}&trang_thai={{ trang_thai }}{% endif %}">Xem</a>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% else %}
+                            <tr>
+                                <td colspan="8" class="text-center text-muted py-3">Không có lịch hẹn phù hợp điều kiện lọc.</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-5">
+        <div class="card h-100">
+            <div class="card-header bg-light fw-bold">Thông tin đặt lịch và phân công kỹ thuật viên</div>
+            <div class="card-body d-flex flex-column">
+                <form method="post" action="/le-tan/dat-lich" id="frmDatLichLeTan" class="d-flex flex-column flex-grow-1">
+                    <input type="hidden" id="txtMaLichHen" name="ma_lich_hen"
+                           value="{{ form_data.get('ma_lich_hen', '') }}">
+
+                    <div class="d-flex mb-3">
+                        <div class="form-check me-4">
+                            <input class="form-check-input" type="radio" name="che_do" id="rdoDuyetOnline"
+                                   value="duyet_online" onclick="chonCheDoDatLich('duyet_online')"
+                                   {% if form_data.get('ma_lich_hen') %}checked{% endif %}>
+                            <label class="form-check-label" for="rdoDuyetOnline">Duyệt lịch trực tuyến</label>
+                        </div>
+                        <div class="form-check">
+                            <input class="form-check-input" type="radio" name="che_do" id="rdoTaiQuay"
+                                   value="tai_quay" onclick="chonCheDoDatLich('tai_quay')"
+                                   {% if not form_data.get('ma_lich_hen') %}checked{% endif %}>
+                            <label class="form-check-label" for="rdoTaiQuay">Đặt trực tiếp tại quầy</label>
+                        </div>
+                    </div>
+
+                    <div class="row g-2">
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold" for="txtHoTen">Họ tên khách hàng *</label>
+                            <input type="text" class="form-control form-control-sm" id="txtHoTen" name="ho_ten"
+                                   value="{{ form_data.get('ho_ten', '') }}" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold" for="txtSoDienThoai">Số điện thoại *</label>
+                            <input type="text" class="form-control form-control-sm" id="txtSoDienThoai" name="so_dien_thoai"
+                                   value="{{ form_data.get('so_dien_thoai', '') }}" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold" for="txtEmail">Email</label>
+                            <input type="email" class="form-control form-control-sm" id="txtEmail" name="email"
+                                   value="{{ form_data.get('email', '') }}">
+                            <div class="form-text">Không bắt buộc khi đặt tại quầy</div>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold" for="cbDichVu">Dịch vụ *</label>
+                            <select class="form-select form-select-sm" id="cbDichVu" name="ma_dich_vu"
+                                    onchange="tinhGioKetThucUI()" required>
+                                {% for dv in ds_dich_vu %}
+                                <option value="{{ dv.ma_dich_vu }}" data-duration="{{ dv.thoi_luong_mac_dinh }}"
+                                        {% if form_data.get('ma_dich_vu') == dv.ma_dich_vu %}selected{% endif %}>
+                                    {{ dv.ten_dich_vu }} ({{ dv.thoi_luong_mac_dinh }} phút)
+                                </option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold" for="txtNgayHen">Ngày hẹn *</label>
+                            <input type="date" class="form-control form-control-sm" id="txtNgayHen" name="ngay_hen"
+                                   value="{{ form_data.get('ngay_hen', ngay_mac_dinh) }}"
+                                   onchange="capNhatKtvTheoNgay()" required>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold" for="txtGioBatDau">Giờ bắt đầu *</label>
+                            <input type="time" class="form-control form-control-sm" id="txtGioBatDau" name="gio_bat_dau"
+                                   value="{{ form_data.get('gio_bat_dau', '14:00') }}"
+                                   onchange="tinhGioKetThucUI()" required>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold" for="txtGioKetThuc">Giờ kết thúc</label>
+                            <input type="text" class="form-control form-control-sm" id="txtGioKetThuc" readonly>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small fw-bold" for="cbKTV">Kỹ thuật viên phụ trách *</label>
+                            <select class="form-select form-select-sm" id="cbKTV" name="ma_ky_thuat_vien" required>
+                                {% for item in ds_ktv %}
+                                <option value="{{ item.ktv.ma_nguoi_dung }}"
+                                        {% if form_data.get('ma_ky_thuat_vien') | string == item.ktv.ma_nguoi_dung | string %}selected{% endif %}>
+                                    {{ item.ktv.ho_ten }} ({{ item.so_khach }}/{{ item.gioi_han }} khách - {{ 'Khả dụng' if item.con_slot else 'Đã đủ ' ~ item.gioi_han ~ ' khách' }})
+                                </option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    </div>
+
+                    {% if thong_bao %}
+                    <div class="alert alert-{{ 'success' if thanh_cong else 'danger' }} py-2 small mt-3 mb-0" id="noteDatLich">
+                        {{ thong_bao }}
+                    </div>
+                    {% endif %}
+
+                    <div class="d-flex justify-content-end mt-auto pt-3">
+                        <button type="button" class="btn btn-outline-secondary btn-sm me-2" onclick="nhapLaiFormDatLich()">Nhập lại</button>
+                        <button type="submit" class="btn btn-primary btn-sm" id="btXacNhanDatLich">Xác nhận đặt lịch</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
