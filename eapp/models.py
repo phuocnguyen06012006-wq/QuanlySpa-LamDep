@@ -291,7 +291,7 @@ if __name__ == '__main__':
         db.drop_all()
         db.create_all()
 
-        # 1. Nạp 5 vai trò
+        # Nạp 5 vai trò
         vt_kh = VaiTro(ten_vai_tro='KHACH_HANG', mo_ta='Khách hàng đặt lịch và sử dụng dịch vụ Spa')
         vt_lt = VaiTro(ten_vai_tro='LE_TAN', mo_ta='Lễ tân tiếp nhận đặt lịch và phân công KTV')
         vt_ktv = VaiTro(ten_vai_tro='KY_THUAT_VIEN', mo_ta='Kỹ thuật viên thực hiện liệu trình và lập phiếu')
@@ -300,7 +300,7 @@ if __name__ == '__main__':
         db.session.add_all([vt_kh, vt_lt, vt_ktv, vt_tn, vt_qtv])
         db.session.commit()
 
-        # 2. Nạp 5 nhân viên và 4 khách hàng mẫu (mật khẩu chung: 123456)
+        # Nạp 5 nhân viên và 4 khách hàng mẫu (mật khẩu chung: 123456)
         mk = bam_mat_khau('123456')
 
         admin_nv = NhanVien(
@@ -352,7 +352,7 @@ if __name__ == '__main__':
         db.session.add_all([admin_nv, le_tan, ktv1, ktv2, thu_ngan, kh1, kh2, kh3, kh4])
         db.session.commit()
 
-        # 3. Nạp quy định hiện hành và 6 dịch vụ
+        # Nạp quy định hiện hành và 6 dịch vụ
         qd = QuyDinh(
             muc_vat=Decimal('10.00'), gioi_han_khach_ngay=5, giam_gia_toi_da=Decimal('20.00'),
             thoi_luong_toi_thieu=15, thoi_luong_toi_da=120, ma_quan_tri_vien=admin_nv.ma_nguoi_dung,
@@ -378,7 +378,7 @@ if __name__ == '__main__':
             db.session.add(DichVu(**dv))
         db.session.commit()
 
-        # 4. Nạp lịch hẹn, phiếu dịch vụ và hóa đơn mẫu để kiểm thử đầy đủ 4 luồng nghiệp vụ
+        # Nạp lịch hẹn, phiếu dịch vụ và hóa đơn mẫu để kiểm thử đầy đủ 4 luồng nghiệp vụ
         hom_nay = date.today()
         hom_qua = date.today() - timedelta(days=1)
 

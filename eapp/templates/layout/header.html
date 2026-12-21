@@ -1,0 +1,56 @@
+<nav class="navbar navbar-expand-sm bg-dark navbar-dark">
+    <div class="container-fluid">
+        <a class="navbar-brand fw-bold" href="/">Quản lý Spa</a>
+        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#collapsibleNavbar">
+            <span class="navbar-toggler-icon"></span>
+        </button>
+        <div class="collapse navbar-collapse" id="collapsibleNavbar">
+            {% set vai_tro = current_user.vai_tro.ten_vai_tro if current_user.is_authenticated else '' %}
+            <ul class="navbar-nav me-auto">
+                {% if not current_user.is_authenticated or vai_tro == 'KHACH_HANG' %}
+                <li class="nav-item me-2 my-1">
+                    <a class="btn btn-sm {% if request.path == '/' %}btn-light fw-bold{% else %}btn-outline-light{% endif %}" href="/">Trang chủ</a>
+                </li>
+                {% elif vai_tro == 'LE_TAN' %}
+                <li class="nav-item me-2 my-1">
+                    <a class="btn btn-sm {% if request.path.startswith('/le-tan/dat-lich') %}btn-light fw-bold{% else %}btn-outline-light{% endif %}" href="/le-tan/dat-lich">Lập danh sách đặt lịch</a>
+                </li>
+                {% elif vai_tro == 'KY_THUAT_VIEN' %}
+                <li class="nav-item me-2 my-1">
+                    <a class="btn btn-sm {% if request.path.startswith('/ktv/phieu-dich-vu') %}btn-light fw-bold{% else %}btn-outline-light{% endif %}" href="/ktv/phieu-dich-vu">Lập phiếu dịch vụ</a>
+                </li>
+                {% elif vai_tro == 'THU_NGAN' %}
+                <li class="nav-item me-2 my-1">
+                    <a class="btn btn-sm {% if request.path.startswith('/thu-ngan/hoa-don') %}btn-light fw-bold{% else %}btn-outline-light{% endif %}" href="/thu-ngan/hoa-don">Lập hóa đơn thanh toán</a>
+                </li>
+                {% elif vai_tro == 'QUAN_TRI_VIEN' %}
+                <li class="nav-item me-2 my-1">
+                    <a class="btn btn-sm {% if request.path.startswith('/admin/statsview') %}btn-light fw-bold{% else %}btn-outline-light{% endif %}" href="/admin/statsview/">Thống kê - Báo cáo</a>
+                </li>
+                <li class="nav-item me-2 my-1">
+                    <a class="btn btn-sm {% if request.path.startswith('/admin') and not request.path.startswith('/admin/statsview') %}btn-light fw-bold{% else %}btn-outline-light{% endif %}" href="/admin/">Quản trị &amp; Quy định</a>
+                </li>
+                {% endif %}
+            </ul>
+
+            <div class="d-flex align-items-center">
+                {% if current_user.is_authenticated %}
+                    {% set nhan_vai_tro = {
+                        'KHACH_HANG': 'Khách hàng',
+                        'LE_TAN': 'Lễ tân',
+                        'KY_THUAT_VIEN': 'Kỹ thuật viên',
+                        'THU_NGAN': 'Thu ngân',
+                        'QUAN_TRI_VIEN': 'Quản trị viên'
+                    } %}
+                    <span class="navbar-text text-light small me-2">
+                        Chào {{ current_user.ho_ten }} ({{ nhan_vai_tro.get(vai_tro, vai_tro) }})
+                    </span>
+                    <a class="btn btn-danger btn-sm" href="/logout">Đăng xuất</a>
+                {% else %}
+                    <a class="btn btn-sm me-2 {% if request.path == '/login' %}btn-light fw-bold{% else %}btn-outline-light{% endif %}" href="/login">Đăng nhập</a>
+                    <a class="btn btn-sm {% if request.path == '/register' %}btn-light fw-bold{% else %}btn-outline-light{% endif %}" href="/register">Đăng ký</a>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</nav>
