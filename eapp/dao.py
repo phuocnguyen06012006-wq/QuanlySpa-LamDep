@@ -3,7 +3,7 @@ import re
 from sqlalchemy.exc import SQLAlchemyError
 from eapp import app, db
 from eapp.models import (
-    DichVu, KhachHang, LichHen, NguoiDung, QuyDinh, VaiTro, bam_mat_khau, NhanVien
+    DichVu, KhachHang, LichHen, NguoiDung, QuyDinh, VaiTro, bam_mat_khau, NhanVien, PhieuDichVu
 )
 from sqlalchemy import and_, func
 from eapp.utils import CongSendGrid
@@ -344,6 +344,89 @@ def xu_ly_dat_lich(thong_tin_lich, ma_ktv, ma_le_tan):
         return False, 'Lỗi kết nối cơ sở dữ liệu, đã hủy thao tác đặt lịch.', None
 
     return True, _gui_email_sau_dat_lich(lh, parsed, kh), lh
+
+def tai_danh_sach_lich_phan_cong(ma_ktv):
+    return (
+        LichHen.query.filter(
+            LichHen.ma_ky_thuat_vien == int(ma_ktv),
+            LichHen.trang_thai == 'Đã xác nhận',
+        )
+        .order_by(LichHen.ngay_hen.asc(), LichHen.gio_bat_dau.asc())
+        .all()
+    )
+
+
+def lay_chi_tiet_lich_hen(ma_lich_hen):
+    lh = db.session.get(LichHen, int(ma_lich_hen))
+    if not lh:
+        return None
+    return {
+        'ma_lich_hen': lh.ma_lich_hen,
+        'ho_ten_khach': lh.khach_hang.ho_ten,
+        'ma_dich_vu': lh.ma_dich_vu,
+        'ten_dich_vu': lh.dich_vu.ten_dich_vu,
+        'don_gia': float(lh.dich_vu.don_gia),
+        'thoi_luong_mac_dinh': lh.dich_vu.thoi_luong_mac_dinh,
+    }
+
+
+def tai_danh_sach_phieu_da_lap(ma_ktv=None):
+    query = PhieuDichVu.query.join(LichHen, PhieuDichVu.ma_lich_hen == LichHen.ma_lich_hen)
+    if ma_ktv is not None:
+        query = query.filter(LichHen.ma_ky_thuat_vien == int(ma_ktv))
+    return query.order_by(PhieuDichVu.ma_phieu.desc()).all()
+
+
+def xu_ly_lap_phieu(du_lieu_phieu, ma_ktv):
+    ma_lich_raw = (du_lieu_phieu.get('ma_lich_hen') or '').strip()
+    if not ma_lich_raw.isdigit():
+        return False, 'Vui lòng chọn lịch hẹn đã hoàn tất.', None
+
+    tl_raw = (du_lieu_phieu.get('thoi_luong_thuc_te') or '').strip()
+    try:
+        thoi_luong = int(tl_raw)
+    except ValueError:
+        return False, 'Thời lượng thực tế không được để trống và phải là số nguyên (phút).', None
+
+    ghi_chu = (du_lieu_phieu.get('ghi_chu_chuyen_mon') or '').strip() or None
+    phan_hoi = (du_lieu_phieu.get('phan_hoi_khach_hang') or '').strip() or None
+
+    try:
+        lh = db.session.get(LichHen, int(ma_lich_raw))
+        if not lh or lh.ma_ky_thuat_vien != int(ma_ktv):
+            return False, 'Lịch hẹn không tồn tại hoặc không thuộc phân công của bạn.', None
+        if lh.trang_thai != 'Đã xác nhận' or lh.phieu_dich_vu is not None:
+            return False, 'Lịch hẹn này đã được lập phiếu dịch vụ hoặc chưa ở trạng thái "Đã xác nhận".', None
+
+        qd = lay_quy_dinh_hien_hanh()
+        phieu = PhieuDichVu(
+            ma_lich_hen=lh.ma_lich_hen,
+            thoi_luong_thuc_te=thoi_luong,
+            don_gia=lh.dich_vu.don_gia,
+            ghi_chu_chuyen_mon=ghi_chu,
+            phan_hoi_khach_hang=phan_hoi,
+            trang_thai_thanh_toan='Chưa thanh toán',
+        )
+        if not phieu.kiem_tra_thoi_luong(qd.thoi_luong_toi_thieu, qd.thoi_luong_toi_da):
+            return (
+                False,
+                f'Thời lượng thực tế phải nằm trong khoảng quy định '
+                f'{qd.thoi_luong_toi_thieu} đến {qd.thoi_luong_toi_da} phút.',
+                None,
+            )
+
+        db.session.add(phieu)
+        lh.cap_nhat_trang_thai('Hoàn thành')
+        db.session.commit()
+        return (
+            True,
+            f'Đã lưu phiếu dịch vụ PDV-{phieu.ma_phieu:03d} ("Chưa thanh toán") '
+            f'và chuyển #LH-{lh.ma_lich_hen} sang "Hoàn thành".',
+            phieu,
+        )
+    except SQLAlchemyError:
+        db.session.rollback()
+        return False, 'Lỗi kết nối cơ sở dữ liệu, đã hủy thao tác lưu phiếu dịch vụ.', None
 
 if __name__ == '__main__':
  with app.app_context():

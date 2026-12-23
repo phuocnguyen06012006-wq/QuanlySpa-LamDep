@@ -76,6 +76,47 @@ function nhapLaiFormDatLich() {
   tinhGioKetThucUI();
 }
 
+function cbLichHenChange(maLichHen, doiThuCong = false) {
+  const txtKhach = document.getElementById('txtHoTenKhach');
+  const txtMaDV = document.getElementById('txtMaDichVu');
+  const txtTenDV = document.getElementById('txtTenDichVu');
+  const txtDonGia = document.getElementById('txtDonGia');
+  const txtThoiLuong = document.getElementById('txtThoiLuong');
+  if (!maLichHen) {
+    if (txtKhach) txtKhach.value = '';
+    if (txtMaDV) txtMaDV.value = '';
+    if (txtTenDV) txtTenDV.value = '';
+    if (txtDonGia) txtDonGia.value = '';
+    return;
+  }
+
+  fetch(`/api/lich-hen/${maLichHen}`)
+    .then(res => res.json())
+    .then(data => {
+      if (data.error) return;
+      if (txtKhach) txtKhach.value = data.ho_ten_khach;
+      if (txtMaDV) txtMaDV.value = data.ma_dich_vu;
+      if (txtTenDV) txtTenDV.value = data.ten_dich_vu;
+      if (txtDonGia) txtDonGia.value = Number(data.don_gia).toLocaleString('vi-VN');
+      if (txtThoiLuong && (doiThuCong || !txtThoiLuong.value)) {
+        txtThoiLuong.value = data.thoi_luong_mac_dinh;
+      }
+    });
+}
+
+function lamMoiFormPhieu() {
+  const txtThoiLuong = document.getElementById('txtThoiLuong');
+  const txtGhiChu = document.getElementById('txtGhiChu');
+  const txtPhanHoi = document.getElementById('txtPhanHoi');
+  if (txtThoiLuong) txtThoiLuong.value = '';
+  if (txtGhiChu) txtGhiChu.value = '';
+  if (txtPhanHoi) txtPhanHoi.value = '';
+}
+
 window.addEventListener('DOMContentLoaded', () => {
   tinhGioKetThucUI();
+  const cbLich = document.getElementById('cbLichHen');
+  if (cbLich && cbLich.value) {
+    cbLichHenChange(cbLich.value, false);
+  }
 });

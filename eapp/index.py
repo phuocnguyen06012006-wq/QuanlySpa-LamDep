@@ -161,5 +161,53 @@ def le_tan_dat_lich():
         thanh_cong=thanh_cong,
     )
 
+@app.route('/api/lich-hen/<int:ma_lich_hen>')
+@utils.role_required('KY_THUAT_VIEN', 'LE_TAN', 'QUAN_TRI_VIEN')
+def api_chi_tiet_lich_hen(ma_lich_hen):
+    data = dao.lay_chi_tiet_lich_hen(ma_lich_hen)
+    if not data:
+        return jsonify({'error': 'Không tìm thấy lịch hẹn.'}), 404
+    return jsonify(data)
+
+
+@app.route('/ktv/phieu-dich-vu', methods=['GET', 'POST'])
+@utils.role_required('KY_THUAT_VIEN', 'QUAN_TRI_VIEN')
+def ktv_phieu_dich_vu():
+    thong_bao = None
+    thanh_cong = True
+    phieu_moi = None
+    form_data = {}
+
+    if request.method == 'POST':
+        form_data = request.form.to_dict()
+        ok, thong_bao, phieu_moi = dao.xu_ly_lap_phieu(
+            du_lieu_phieu=form_data,
+            ma_ktv=current_user.ma_nguoi_dung,
+        )
+        thanh_cong = ok
+        if ok:
+            form_data = {}
+
+    ds_lich = dao.tai_danh_sach_lich_phan_cong(current_user.ma_nguoi_dung)
+    chi_tiet = None
+    if ds_lich:
+        ma_chon = form_data.get('ma_lich_hen')
+        if ma_chon and str(ma_chon).isdigit():
+            chi_tiet = dao.lay_chi_tiet_lich_hen(int(ma_chon))
+        else:
+            chi_tiet = dao.lay_chi_tiet_lich_hen(ds_lich[0].ma_lich_hen)
+
+    return render_template(
+        'phieu_dich_vu.html',
+        quy_dinh=dao.lay_quy_dinh_hien_hanh(),
+        ds_lich_phan_cong=ds_lich,
+        chi_tiet=chi_tiet,
+        ds_phieu=dao.tai_danh_sach_phieu_da_lap(current_user.ma_nguoi_dung),
+        phieu_moi=phieu_moi,
+        form_data=form_data,
+        thong_bao=thong_bao,
+        thanh_cong=thanh_cong,
+    )
+
 if __name__ == '__main__':
     app.run(debug=True)
