@@ -1,9 +1,10 @@
 from datetime import date, datetime
+from decimal import Decimal
 import re
 from sqlalchemy.exc import SQLAlchemyError
 from eapp import app, db
 from eapp.models import (
-    DichVu, KhachHang, LichHen, NguoiDung, QuyDinh, VaiTro, bam_mat_khau, NhanVien, PhieuDichVu
+    DichVu, KhachHang, LichHen, NguoiDung, QuyDinh, VaiTro, bam_mat_khau, NhanVien, PhieuDichVu, HoaDon
 )
 from sqlalchemy import and_, func
 from eapp.utils import CongSendGrid
@@ -427,6 +428,106 @@ def xu_ly_lap_phieu(du_lieu_phieu, ma_ktv):
     except SQLAlchemyError:
         db.session.rollback()
         return False, 'Lỗi kết nối cơ sở dữ liệu, đã hủy thao tác lưu phiếu dịch vụ.', None
+
+def lay_danh_sach_chua_thanh_toan():
+    return (
+        PhieuDichVu.query.filter_by(trang_thai_thanh_toan='Chưa thanh toán')
+        .order_by(PhieuDichVu.ma_phieu.asc())
+        .all()
+    )
+
+
+def lay_thong_tin_phieu(ma_phieu):
+    return db.session.get(PhieuDichVu, int(ma_phieu))
+
+
+def lay_hoa_don_theo_ma(ma_hoa_don):
+    return db.session.get(HoaDon, int(ma_hoa_don))
+
+
+def kiem_tra_va_tinh_tien(ma_phieu, phan_tram_giam_raw):
+    phieu = lay_thong_tin_phieu(ma_phieu) if ma_phieu else None
+    if not phieu:
+        return False, 'Không tìm thấy phiếu dịch vụ để tính tiền.', None
+
+    qd = lay_quy_dinh_hien_hanh()
+    try:
+        phan_tram_giam = float(0 if phan_tram_giam_raw in (None, '') else phan_tram_giam_raw)
+    except (TypeError, ValueError):
+        return False, f'Mức giảm giá phải là số hợp lệ từ 0% đến {float(qd.giam_gia_toi_da):.0f}%.', None
+
+    hd = HoaDon(
+        gia_dich_vu=phieu.don_gia,
+        phan_tram_giam=Decimal(str(phan_tram_giam)),
+        phan_tram_vat=qd.muc_vat,
+    )
+    if not hd.kiem_tra_giam_gia_toi_da(qd.giam_gia_toi_da):
+        return (
+            False,
+            f'Mức giảm giá {phan_tram_giam:g}% vượt quá quy định cho phép '
+            f'(0% – {float(qd.giam_gia_toi_da):g}%).',
+            None,
+        )
+
+    tong = hd.tinh_tong_tien()
+    return True, 'Mức giảm giá hợp lệ.', {
+        'gia_dich_vu': float(phieu.don_gia),
+        'phan_tram_giam': phan_tram_giam,
+        'phan_tram_vat': float(qd.muc_vat),
+        'tien_giam_gia': float(hd.tien_giam_gia),
+        'tien_vat': float(hd.tien_vat),
+        'tong_tien': tong,
+    }
+
+
+def _validate_xuat_hoa_don(du_lieu_hd):
+    ma_raw = (du_lieu_hd.get('ma_phieu') or '').strip()
+    phieu = lay_thong_tin_phieu(int(ma_raw)) if ma_raw.isdigit() else None
+    if not phieu:
+        return False, 'Vui lòng chọn một phiếu dịch vụ chưa thanh toán.', None, None
+    if phieu.trang_thai_thanh_toan == 'Đã thanh toán' or phieu.hoa_don is not None:
+        return False, 'Phiếu dịch vụ này đã được xuất hóa đơn trước đó.', None, None
+    if du_lieu_hd.get('xac_nhan_thu_tien') not in ('on', 'true', 'True', '1', True):
+        return False, 'Vui lòng tích xác nhận đã thu đủ tiền của khách hàng trước khi xuất hóa đơn.', None, None
+
+    hinh_thuc = (du_lieu_hd.get('hinh_thuc_thanh_toan') or 'Tiền mặt').strip()
+    if hinh_thuc not in {'Tiền mặt', 'Chuyển khoản', 'Thẻ'}:
+        return False, 'Hình thức thanh toán không hợp lệ.', None, None
+
+    ok_tinh, msg_tinh, _ = kiem_tra_va_tinh_tien(phieu.ma_phieu, du_lieu_hd.get('phan_tram_giam', 0))
+    if not ok_tinh:
+        return False, msg_tinh, None, None
+    return True, '', phieu, hinh_thuc
+
+
+def xu_ly_xuat_hoa_don(du_lieu_hd, ma_thu_ngan):
+    try:
+        hop_le, msg, phieu, hinh_thuc = _validate_xuat_hoa_don(du_lieu_hd)
+        if not hop_le:
+            return False, msg, None
+
+        qd = lay_quy_dinh_hien_hanh()
+        hd = HoaDon(
+            ma_phieu=phieu.ma_phieu,
+            ma_thu_ngan=int(ma_thu_ngan),
+            ngay_lap=datetime.now(),
+            gia_dich_vu=phieu.don_gia,
+            phan_tram_giam=Decimal(str(du_lieu_hd.get('phan_tram_giam') or 0)),
+            phan_tram_vat=qd.muc_vat,
+            hinh_thuc_thanh_toan=hinh_thuc,
+        )
+        hd.tinh_tong_tien()
+        db.session.add(hd)
+        phieu.danh_dau_da_thanh_toan()
+        db.session.commit()
+        return (
+            True,
+            f'Đã xuất hóa đơn #HD-{hd.ma_hoa_don:03d} và cập nhật phiếu PDV-{phieu.ma_phieu:03d} sang "Đã thanh toán".',
+            hd,
+        )
+    except SQLAlchemyError:
+        db.session.rollback()
+        return False, 'Lỗi kết nối cơ sở dữ liệu, đã hủy giao dịch xuất hóa đơn.', None
 
 if __name__ == '__main__':
  with app.app_context():

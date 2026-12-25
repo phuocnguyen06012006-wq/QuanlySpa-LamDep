@@ -209,5 +209,74 @@ def ktv_phieu_dich_vu():
         thanh_cong=thanh_cong,
     )
 
+@app.route('/api/hoa-don/tinh-tien', methods=['POST'])
+@utils.role_required('THU_NGAN', 'QUAN_TRI_VIEN')
+def api_hoa_don_tinh_tien():
+    payload = request.get_json(silent=True) or {}
+    ok, msg, data = dao.kiem_tra_va_tinh_tien(
+        ma_phieu=payload.get('ma_phieu'),
+        phan_tram_giam_raw=payload.get('phan_tram_giam'),
+    )
+    if not ok:
+        return jsonify({'ok': False, 'message': msg})
+    return jsonify({'ok': True, 'message': msg, **data})
+
+
+def _tinh_toan_phieu_hien_thi(ma_phieu_chon, ds_chua_tt, hoa_don_vua_xuat, phan_tram_giam):
+    phieu_chon = None
+    if hoa_don_vua_xuat:
+        phieu_chon = hoa_don_vua_xuat.phieu_dich_vu
+    elif ma_phieu_chon and str(ma_phieu_chon).isdigit():
+        phieu_chon = dao.lay_thong_tin_phieu(int(ma_phieu_chon))
+    elif ds_chua_tt:
+        phieu_chon = ds_chua_tt[0]
+
+    tinh_tien, loi_giam_gia = None, None
+    if phieu_chon:
+        ok_tinh, msg_tinh, tinh_tien = dao.kiem_tra_va_tinh_tien(phieu_chon.ma_phieu, phan_tram_giam)
+        if not ok_tinh:
+            loi_giam_gia = msg_tinh
+            _, _, tinh_tien = dao.kiem_tra_va_tinh_tien(phieu_chon.ma_phieu, 0)
+    return phieu_chon, tinh_tien, loi_giam_gia
+
+
+@app.route('/thu-ngan/hoa-don', methods=['GET', 'POST'])
+@utils.role_required('THU_NGAN', 'QUAN_TRI_VIEN')
+def thu_ngan_hoa_don():
+    thong_bao_xuat, thanh_cong_xuat, hoa_don_vua_xuat = None, True, None
+    phan_tram_giam, hinh_thuc, xac_nhan = '0', 'Tiền mặt', False
+    ma_phieu_chon = request.args.get('ma_phieu')
+
+    if request.method == 'POST':
+        form = request.form.to_dict()
+        ma_phieu_chon = form.get('ma_phieu')
+        phan_tram_giam = form.get('phan_tram_giam', '0')
+        hinh_thuc = form.get('hinh_thuc_thanh_toan', 'Tiền mặt')
+        xac_nhan = bool(form.get('xac_nhan_thu_tien'))
+        thanh_cong_xuat, thong_bao_xuat, hoa_don_vua_xuat = dao.xu_ly_xuat_hoa_don(
+            du_lieu_hd=form, ma_thu_ngan=current_user.ma_nguoi_dung,
+        )
+
+    ds_chua_tt = dao.lay_danh_sach_chua_thanh_toan()
+    phieu_chon, tinh_tien, loi_giam_gia = _tinh_toan_phieu_hien_thi(
+        ma_phieu_chon, ds_chua_tt, hoa_don_vua_xuat, phan_tram_giam,
+    )
+    return render_template(
+        'hoa_don.html',
+        quy_dinh=dao.lay_quy_dinh_hien_hanh(), ds_chua_thanh_toan=ds_chua_tt,
+        phieu_chon=phieu_chon, tinh_tien=tinh_tien, phan_tram_giam=phan_tram_giam,
+        hinh_thuc=hinh_thuc, xac_nhan=xac_nhan, loi_giam_gia=loi_giam_gia,
+        thong_bao_xuat=thong_bao_xuat, thanh_cong_xuat=thanh_cong_xuat, hoa_don_vua_xuat=hoa_don_vua_xuat,
+    )
+
+
+@app.route('/thu-ngan/hoa-don/<int:ma_hoa_don>/in')
+@utils.role_required('THU_NGAN', 'QUAN_TRI_VIEN')
+def thu_ngan_in_hoa_don(ma_hoa_don):
+    hd = dao.lay_hoa_don_theo_ma(ma_hoa_don)
+    if not hd:
+        return 'Không tìm thấy hóa đơn.', 404
+    return render_template('hoa_don_in.html', hd=hd)
+
 if __name__ == '__main__':
     app.run(debug=True)

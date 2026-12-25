@@ -113,6 +113,51 @@ function lamMoiFormPhieu() {
   if (txtPhanHoi) txtPhanHoi.value = '';
 }
 
+function dinhDangVND(so) {
+  return `${Math.round(Number(so) || 0).toLocaleString('vi-VN')} đ`;
+}
+
+function txtGiamGiaBlur() {
+  const maPhieuEl = document.getElementById('txtMaPhieu');
+  const giamEl = document.getElementById('txtGiamGia');
+  const note1 = document.getElementById('noteGiamGia');
+  const btnXuat = document.getElementById('btXuatHoaDon');
+  if (!maPhieuEl || !giamEl || !maPhieuEl.value) return;
+
+  fetch('/api/hoa-don/tinh-tien', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      ma_phieu: maPhieuEl.value,
+      phan_tram_giam: giamEl.value,
+    }),
+  })
+    .then(res => res.json())
+    .then(data => {
+      if (!data.ok) {
+        if (note1) {
+          note1.className = 'alert alert-danger py-2 small mb-2';
+          note1.textContent = data.message;
+        }
+        if (btnXuat) btnXuat.disabled = true;
+        return;
+      }
+
+      if (note1) {
+        note1.className = 'alert alert-danger py-2 small mb-2 d-none';
+        note1.textContent = '';
+      }
+      if (btnXuat) btnXuat.disabled = false;
+
+      const elTienGiam = document.getElementById('lblTienGiam');
+      const elTienVat = document.getElementById('lblTienVat');
+      const elTongTien = document.getElementById('lblTongTien');
+      if (elTienGiam) elTienGiam.textContent = dinhDangVND(data.tien_giam_gia);
+      if (elTienVat) elTienVat.textContent = dinhDangVND(data.tien_vat);
+      if (elTongTien) elTongTien.textContent = dinhDangVND(data.tong_tien);
+    });
+}
+
 window.addEventListener('DOMContentLoaded', () => {
   tinhGioKetThucUI();
   const cbLich = document.getElementById('cbLichHen');
