@@ -279,4 +279,6 @@ def thu_ngan_in_hoa_don(ma_hoa_don):
     return render_template('hoa_don_in.html', hd=hd)
 
 if __name__ == '__main__':
-    app.run(debug=True)
+    with app.app_context():
+        from eapp import admin
+        app.run(debug=True)

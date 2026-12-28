@@ -529,6 +529,142 @@ def xu_ly_xuat_hoa_don(du_lieu_hd, ma_thu_ngan):
         db.session.rollback()
         return False, 'Lỗi kết nối cơ sở dữ liệu, đã hủy giao dịch xuất hóa đơn.', None
 
+def kiem_tra_tham_so_thoi_gian(thang_raw, nam_raw):
+    hom_nay = date.today()
+    if thang_raw is None and nam_raw is None:
+        return True, hom_nay.month, hom_nay.year, ''
+
+    try:
+        thang = int(thang_raw)
+        nam = int(nam_raw)
+    except (TypeError, ValueError):
+        return (
+            False,
+            hom_nay.month,
+            hom_nay.year,
+            f'Tham số Tháng/Năm không hợp lệ. Hệ thống đã tự đặt lại về tháng {hom_nay.month}/{hom_nay.year}.',
+        )
+
+    if not (1 <= thang <= 12) or not (2000 <= nam <= 2100):
+        return (
+            False,
+            hom_nay.month,
+            hom_nay.year,
+            f'Tháng phải từ 1–12 và Năm từ 2000–2100. Hệ thống đã tự đặt lại về tháng {hom_nay.month}/{hom_nay.year}.',
+        )
+    return True, thang, nam, ''
+
+
+def _chuan_hoa_dong_thong_ke(rows, cot_gia_tri, lay_tong_tu_luot=False):
+    tong_gia_tri = sum(float(getattr(r, cot_gia_tri) or 0) for r in rows)
+    tong_luot = sum(int(r.so_luot or 0) for r in rows)
+    mau_so = tong_luot if lay_tong_tu_luot else tong_gia_tri
+    chi_tiet = []
+    for r in rows:
+        gt = float(getattr(r, cot_gia_tri) or 0)
+        sl = int(r.so_luot or 0)
+        ty_trong = round(((sl if lay_tong_tu_luot else gt) / mau_so * 100), 1) if mau_so > 0 else 0.0
+        chi_tiet.append({
+            'ma_dich_vu': r.ma_dich_vu, 'ten_dich_vu': r.ten_dich_vu,
+            'so_luot': sl, 'doanh_thu': gt, 'ty_trong': ty_trong,
+        })
+    return chi_tiet, tong_gia_tri, tong_luot
+
+
+def thong_ke_doanh_thu_theo_thang(thang, nam, tan_suat=None):
+    rows = (
+        db.session.query(
+            DichVu.ma_dich_vu, DichVu.ten_dich_vu,
+            func.count(HoaDon.ma_hoa_don).label('so_luot'),
+            func.coalesce(func.sum(HoaDon.tong_tien), 0).label('doanh_thu'),
+        )
+        .join(LichHen, LichHen.ma_dich_vu == DichVu.ma_dich_vu)
+        .join(PhieuDichVu, PhieuDichVu.ma_lich_hen == LichHen.ma_lich_hen)
+        .join(HoaDon, HoaDon.ma_phieu == PhieuDichVu.ma_phieu)
+        .filter(func.extract('month', HoaDon.ngay_lap) == int(thang), func.extract('year', HoaDon.ngay_lap) == int(nam))
+        .group_by(DichVu.ma_dich_vu, DichVu.ten_dich_vu)
+        .order_by(func.sum(HoaDon.tong_tien).desc())
+        .all()
+    )
+    chi_tiet, tong_doanh_thu, tong_luot = _chuan_hoa_dong_thong_ke(rows, 'doanh_thu')
+    if tan_suat is None:
+        tan_suat = thong_ke_tan_suat_dich_vu(thang, nam)
+    return {
+        'loai_bao_cao': 'doanh_thu', 'thang': int(thang), 'nam': int(nam),
+        'tong_doanh_thu': tong_doanh_thu, 'tong_hoa_don': tong_luot,
+        'dich_vu_cao_nhat': tan_suat['dich_vu_cao_nhat'], 'chi_tiet': chi_tiet,
+        'bieu_do_labels': [x['ten_dich_vu'] for x in chi_tiet],
+        'bieu_do_values': [x['doanh_thu'] for x in chi_tiet], 'co_du_lieu': len(chi_tiet) > 0,
+    }
+
+
+def thong_ke_tan_suat_dich_vu(thang, nam):
+    rows = (
+        db.session.query(
+            DichVu.ma_dich_vu, DichVu.ten_dich_vu,
+            func.count(PhieuDichVu.ma_phieu).label('so_luot'),
+            func.coalesce(func.sum(PhieuDichVu.don_gia), 0).label('gia_tri'),
+        )
+        .join(LichHen, LichHen.ma_dich_vu == DichVu.ma_dich_vu)
+        .join(PhieuDichVu, PhieuDichVu.ma_lich_hen == LichHen.ma_lich_hen)
+        .filter(func.extract('month', PhieuDichVu.thoi_gian_lap) == int(thang), func.extract('year', PhieuDichVu.thoi_gian_lap) == int(nam))
+        .group_by(DichVu.ma_dich_vu, DichVu.ten_dich_vu)
+        .order_by(func.count(PhieuDichVu.ma_phieu).desc())
+        .all()
+    )
+    chi_tiet, _, tong_luot = _chuan_hoa_dong_thong_ke(rows, 'gia_tri', lay_tong_tu_luot=True)
+    top_dv = f"{chi_tiet[0]['ten_dich_vu']} ({chi_tiet[0]['ty_trong']}%)" if chi_tiet else 'Chưa có (0%)'
+    return {
+        'loai_bao_cao': 'tan_suat', 'thang': int(thang), 'nam': int(nam),
+        'tong_luot': tong_luot, 'dich_vu_cao_nhat': top_dv, 'chi_tiet': chi_tiet,
+        'bieu_do_labels': [x['ten_dich_vu'] for x in chi_tiet],
+        'bieu_do_values': [x['so_luot'] for x in chi_tiet], 'co_du_lieu': len(chi_tiet) > 0,
+    }
+
+
+def xu_ly_thong_ke(loai_bao_cao, thang_raw, nam_raw):
+    hop_le, thang, nam, thong_bao_loc = kiem_tra_tham_so_thoi_gian(thang_raw, nam_raw)
+    loai = loai_bao_cao if loai_bao_cao in ('doanh_thu', 'tan_suat') else 'doanh_thu'
+
+    try:
+        if loai == 'tan_suat':
+            kq = thong_ke_tan_suat_dich_vu(thang, nam)
+            kq_dt = thong_ke_doanh_thu_theo_thang(thang, nam, tan_suat=kq)
+            kq['tong_doanh_thu'] = kq_dt['tong_doanh_thu']
+            kq['tong_hoa_don'] = kq_dt['tong_hoa_don']
+        else:
+            kq = thong_ke_doanh_thu_theo_thang(thang, nam)
+    except SQLAlchemyError:
+        db.session.rollback()
+        return {
+            'loai_bao_cao': loai, 'thang': thang, 'nam': nam,
+            'tong_doanh_thu': 0, 'tong_hoa_don': 0, 'tong_luot': 0,
+            'dich_vu_cao_nhat': 'Chưa có (0%)', 'chi_tiet': [],
+            'bieu_do_labels': [], 'bieu_do_values': [], 'co_du_lieu': False,
+            'tham_so_hop_le': False,
+            'thong_bao': 'Lỗi truy vấn cơ sở dữ liệu, vui lòng thử lại sau.',
+            'loai_thong_bao': 'danger',
+        }
+
+    kq['tham_so_hop_le'] = hop_le
+    if not hop_le:
+        kq['thong_bao'], kq['loai_thong_bao'] = thong_bao_loc, 'danger'
+    elif not kq['co_du_lieu']:
+        kq['thong_bao'] = f'Chưa có dữ liệu trong tháng {thang}/{nam} đã chọn.'
+        kq['loai_thong_bao'] = 'warning'
+    else:
+        kq['thong_bao'], kq['loai_thong_bao'] = '', ''
+    return kq
+
+
+def dem_lich_hen_theo_dich_vu():
+    return (
+        db.session.query(DichVu.ma_dich_vu, DichVu.ten_dich_vu, func.count(LichHen.ma_lich_hen))
+        .join(LichHen, LichHen.ma_dich_vu == DichVu.ma_dich_vu, isouter=True)
+        .group_by(DichVu.ma_dich_vu, DichVu.ten_dich_vu)
+        .all()
+    )
+
 if __name__ == '__main__':
  with app.app_context():
     print('So dich vu:', count_dich_vu())

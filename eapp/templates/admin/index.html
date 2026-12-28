@@ -1,0 +1,58 @@
+{% extends 'admin/master.html' %}
+
+{% block page_title %}{% endblock %}
+
+{% block body %}
+<div class="container mt-3">
+    <h2 class="text-center font-weight-bold mb-3">TRANG QUẢN TRỊ CSDL - HỆ THỐNG QUẢN LÝ SPA</h2>
+    <p class="text-center mb-3">Chào <strong class="text-success">{{ current_user.ho_ten }}</strong>!</p>
+
+    <div class="text-center mb-4">
+        <a class="btn btn-primary btn-sm mr-2" href="/admin/statsview/">Thống kê &amp; Báo cáo</a>
+        <a class="btn btn-outline-secondary btn-sm mr-2" href="/admin/quydinh/">Thay đổi quy định</a>
+        <a class="btn btn-outline-dark btn-sm" href="/">Về trang chủ</a>
+    </div>
+
+    <div class="row">
+        <div class="col-md-5">
+            <table class="table table-bordered table-sm">
+                <thead class="thead-light">
+                    <tr>
+                        <th>Mã DV</th>
+                        <th>Tên dịch vụ</th>
+                        <th>Số lượt đặt</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for s in stats %}
+                    <tr>
+                        <td>{{ s[0] }}</td>
+                        <td>{{ s[1] }}</td>
+                        <td>{{ s[2] }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <div class="col-md-7">
+            <div style="position: relative; height: 280px;">
+                <canvas id="adminIndexChart"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+<script src="{{ url_for('static', filename='js/draw.js') }}"></script>
+<script>
+    const labels = [];
+    const data = [];
+    {% for s in stats %}
+        labels.push({{ s[1] | tojson }});
+        data.push({{ s[2] }});
+    {% endfor %}
+    window.onload = function () {
+        drawChart(data, labels, 'Số lượt đặt theo dịch vụ', 'pie', 'adminIndexChart');
+    };
+</script>
+{% endblock %}
