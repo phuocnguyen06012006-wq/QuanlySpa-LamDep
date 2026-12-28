@@ -1,0 +1,148 @@
+{% extends 'layout/base.html' %}
+
+{% block title %}Lập hóa đơn thanh toán - Quản lý Spa{% endblock %}
+
+{% block content %}
+<h2 class="text-center fw-bold pb-2 mb-3 border-bottom">LẬP HÓA ĐƠN THANH TOÁN</h2>
+
+<div class="row g-3">
+    <div class="col-lg-6">
+        <div class="card h-100">
+            <div class="card-header bg-light fw-bold">Danh sách phiếu dịch vụ chưa thanh toán</div>
+            <div class="card-body d-flex flex-column justify-content-between p-2">
+                <div class="table-responsive mb-3">
+                    <table class="table table-bordered table-hover table-sm align-middle small mb-0">
+                        <thead class="table-light text-nowrap">
+                            <tr>
+                                <th>Mã phiếu</th>
+                                <th>Khách hàng</th>
+                                <th>Dịch vụ</th>
+                                <th>Thời lượng</th>
+                                <th>Đơn giá</th>
+                                <th>Thao tác</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for p in ds_chua_thanh_toan %}
+                            {% set dang_chon = phieu_chon and p.ma_phieu == phieu_chon.ma_phieu %}
+                            <tr class="{% if dang_chon %}table-primary fw-bold{% endif %}">
+                                <td class="text-nowrap">PDV-{{ '%03d' % p.ma_phieu }}</td>
+                                <td>{{ p.lich_hen.khach_hang.ho_ten }}</td>
+                                <td>{{ p.lich_hen.dich_vu.ten_dich_vu }}</td>
+                                <td class="text-nowrap">{{ p.thoi_luong_thuc_te }} phút</td>
+                                <td class="text-nowrap">{{ p.don_gia | vnd }} đ</td>
+                                <td class="text-nowrap">
+                                    <a class="btn {% if dang_chon %}btn-primary{% else %}btn-outline-secondary{% endif %} btn-sm py-0 px-2"
+                                       href="/thu-ngan/hoa-don?ma_phieu={{ p.ma_phieu }}">
+                                        {{ 'Đang chọn' if dang_chon else 'Chọn' }}
+                                    </a>
+                                </td>
+                            </tr>
+                            {% else %}
+                            <tr>
+                                <td colspan="6" class="text-center text-muted py-3">Tất cả phiếu dịch vụ đã được thanh toán.</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+
+                {% if phieu_chon %}
+                <div class="border rounded bg-light p-2 small">
+                    <div class="fw-bold mb-1">Thông tin phiếu đang chọn:</div>
+                    <div>Mã phiếu: PDV-{{ '%03d' % phieu_chon.ma_phieu }} (Lịch hẹn #LH-{{ phieu_chon.ma_lich_hen }} - KTV: {{ phieu_chon.lich_hen.ky_thuat_vien.ho_ten }})</div>
+                    <div>Khách hàng: {{ phieu_chon.lich_hen.khach_hang.ho_ten }} - SĐT: {{ phieu_chon.lich_hen.khach_hang.so_dien_thoai }}</div>
+                    <div>Dịch vụ: {{ phieu_chon.lich_hen.ma_dich_vu }} - {{ phieu_chon.lich_hen.dich_vu.ten_dich_vu }} (Ghi chú: {{ phieu_chon.ghi_chu_chuyen_mon or 'Không có' }})</div>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-6">
+        <div class="card h-100">
+            <div class="card-header bg-light fw-bold">Thông tin thanh toán</div>
+            <div class="card-body d-flex flex-column">
+                <form method="post" action="/thu-ngan/hoa-don" id="frmHoaDon" class="d-flex flex-column flex-grow-1">
+                    <input type="hidden" id="txtMaPhieu" name="ma_phieu"
+                           value="{{ phieu_chon.ma_phieu if phieu_chon else '' }}">
+
+                    <div class="row g-2 mb-2">
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold" for="txtGiaGoc">Giá dịch vụ gốc (VNĐ)</label>
+                            <input type="text" class="form-control form-control-sm" id="txtGiaGoc"
+                                   value="{{ (tinh_tien.gia_dich_vu | vnd) + ' đ' if tinh_tien else '0 đ' }}" readonly>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold" for="txtGiamGia">Mức giảm giá (%)</label>
+                            <input type="number" step="0.5" class="form-control form-control-sm" id="txtGiamGia"
+                                   name="phan_tram_giam" value="{{ phan_tram_giam }}"
+                                   onblur="txtGiamGiaBlur()" {% if not phieu_chon or hoa_don_vua_xuat %}disabled{% endif %}>
+                            <div class="form-text">Hợp lệ từ 0% đến {{ quy_dinh.giam_gia_toi_da | int }}%</div>
+                        </div>
+                    </div>
+
+                    <div id="noteGiamGia"
+                         class="alert alert-danger py-2 small mb-2 {% if not loi_giam_gia %}d-none{% endif %}">
+                        {{ loi_giam_gia or '' }}
+                    </div>
+
+                    <div class="alert alert-info mb-3 py-2">
+                        <div class="d-flex justify-content-between small py-1 border-bottom border-info">
+                            <span>Số tiền giảm giá:</span>
+                            <strong id="lblTienGiam">{{ tinh_tien.tien_giam_gia | vnd if tinh_tien else '0' }} đ</strong>
+                        </div>
+                        <div class="d-flex justify-content-between small py-1 border-bottom border-info">
+                            <span>Thuế VAT ({{ quy_dinh.muc_vat | int }}% trên giá sau giảm):</span>
+                            <strong id="lblTienVat">{{ tinh_tien.tien_vat | vnd if tinh_tien else '0' }} đ</strong>
+                        </div>
+                        <div class="d-flex justify-content-between fw-bold pt-2">
+                            <span>Tổng tiền thanh toán:</span>
+                            <span class="fs-6" id="lblTongTien">{{ tinh_tien.tong_tien | vnd if tinh_tien else '0' }} đ</span>
+                        </div>
+                    </div>
+
+                    <div class="mb-2">
+                        <label class="form-label small fw-bold d-block">Hình thức thanh toán *</label>
+                        <div class="d-flex flex-wrap">
+                            {% for ht in ['Tiền mặt', 'Chuyển khoản', 'Thẻ'] %}
+                            <div class="form-check me-4">
+                                <input class="form-check-input" type="radio" name="hinh_thuc_thanh_toan"
+                                       id="rdoHT{{ loop.index }}" value="{{ ht }}"
+                                       {% if hinh_thuc == ht %}checked{% endif %}>
+                                <label class="form-check-label" for="rdoHT{{ loop.index }}">{{ ht }}</label>
+                            </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+
+                    <div class="form-check mb-2">
+                        <input class="form-check-input" type="checkbox" id="chkXacNhanThuTien"
+                               name="xac_nhan_thu_tien" {% if xac_nhan %}checked{% endif %}>
+                        <label class="form-check-label" for="chkXacNhanThuTien">
+                            Xác nhận đã thu đủ tiền của khách hàng
+                        </label>
+                    </div>
+
+                    {% if thong_bao_xuat %}
+                    <div class="alert alert-{{ 'success' if thanh_cong_xuat else 'danger' }} py-2 small mt-2 mb-0" id="noteXuatHoaDon">
+                        {{ thong_bao_xuat }}
+                    </div>
+                    {% endif %}
+
+                    <div class="d-flex justify-content-end mt-auto pt-3">
+                        {% if hoa_don_vua_xuat %}
+                            <a class="btn btn-outline-dark btn-sm me-2" id="btInHoaDon"
+                               href="/thu-ngan/hoa-don/{{ hoa_don_vua_xuat.ma_hoa_don }}/in">In hóa đơn</a>
+                        {% else %}
+                            <button type="button" class="btn btn-secondary btn-sm me-2" id="btInHoaDon" disabled>In hóa đơn</button>
+                        {% endif %}
+                        <button type="submit" class="btn btn-primary btn-sm" id="btXuatHoaDon"
+                                {% if not phieu_chon or hoa_don_vua_xuat %}disabled{% endif %}>Xuất hóa đơn</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

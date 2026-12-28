@@ -1,0 +1,149 @@
+{% extends 'admin/master.html' %}
+
+{% block page_title %}{% endblock %}
+
+{% block body %}
+<div class="container-fluid mt-2 px-3">
+    <h2 class="text-center font-weight-bold pb-2 mb-3 border-bottom">THỐNG KÊ &amp; BÁO CÁO</h2>
+
+    <div class="card mb-3">
+        <div class="card-body py-2 px-3">
+            <form method="get" action="" novalidate class="d-flex justify-content-between align-items-center flex-wrap">
+                <div class="d-flex align-items-center flex-wrap my-1">
+                    <strong class="small mr-3">Loại báo cáo:</strong>
+                    <div class="form-check form-check-inline mb-0 mr-3">
+                        <input class="form-check-input" type="radio" name="loai_bao_cao" id="rdoDoanhThu"
+                               value="doanh_thu" {% if thong_ke.loai_bao_cao == 'doanh_thu' %}checked{% endif %}>
+                        <label class="form-check-label small" for="rdoDoanhThu">Doanh thu theo tháng</label>
+                    </div>
+                    <div class="form-check form-check-inline mb-0">
+                        <input class="form-check-input" type="radio" name="loai_bao_cao" id="rdoTanSuat"
+                               value="tan_suat" {% if thong_ke.loai_bao_cao == 'tan_suat' %}checked{% endif %}>
+                        <label class="form-check-label small" for="rdoTanSuat">Tần suất sử dụng dịch vụ</label>
+                    </div>
+                </div>
+
+                <div class="form-inline my-1">
+                    <label class="small font-weight-bold mr-2" for="txtThang">Tháng:</label>
+                    <input type="number" class="form-control form-control-sm mr-2" style="width: 75px;"
+                           id="txtThang" name="thang" value="{{ thong_ke.thang }}">
+                    <label class="small font-weight-bold mr-2" for="txtNam">Năm:</label>
+                    <input type="number" class="form-control form-control-sm mr-2" style="width: 90px;"
+                           id="txtNam" name="nam" value="{{ thong_ke.nam }}">
+                    <button type="submit" class="btn btn-dark btn-sm" id="btXemBaoCao">Xem báo cáo</button>
+                </div>
+            </form>
+
+            {% if thong_ke.thong_bao %}
+            <div class="alert alert-{{ thong_ke.loai_thong_bao }} py-2 small mt-2 mb-0" id="noteBaoCao">
+                {{ thong_ke.thong_bao }}
+            </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="row mb-3">
+        <div class="col-md-4 mb-2">
+            <div class="card h-100">
+                <div class="card-body py-2 px-3">
+                    <div class="small text-muted">Tổng doanh thu tháng {{ thong_ke.thang }}/{{ thong_ke.nam }}</div>
+                    <div class="h5 font-weight-bold mb-0">{{ thong_ke.tong_doanh_thu | vnd }} đ</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4 mb-2">
+            <div class="card h-100">
+                <div class="card-body py-2 px-3">
+                    <div class="small text-muted">Tổng số hóa đơn đã thanh toán</div>
+                    <div class="h5 font-weight-bold mb-0">{{ thong_ke.tong_hoa_don }} hóa đơn</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4 mb-2">
+            <div class="card h-100">
+                <div class="card-body py-2 px-3">
+                    <div class="small text-muted">Dịch vụ có tần suất cao nhất</div>
+                    <div class="h5 font-weight-bold mb-0">{{ thong_ke.dich_vu_cao_nhat }}</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row">
+        <div class="col-md-6 mb-3">
+            <div class="card h-100">
+                <div class="card-header bg-light font-weight-bold">
+                    Bảng số liệu chi tiết (Tháng {{ thong_ke.thang }}/{{ thong_ke.nam }})
+                </div>
+                <div class="card-body p-2">
+                    <div class="table-responsive">
+                        <table class="table table-bordered table-hover table-sm small mb-0">
+                            <thead class="thead-light">
+                                <tr>
+                                    <th>STT</th>
+                                    <th>Mã DV</th>
+                                    <th>Tên dịch vụ</th>
+                                    <th>Số lượt</th>
+                                    <th>{{ 'Doanh thu (VNĐ)' if thong_ke.loai_bao_cao == 'doanh_thu' else 'Giá trị dịch vụ (VNĐ)' }}</th>
+                                    <th>Tỷ trọng</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for item in thong_ke.chi_tiet %}
+                                <tr>
+                                    <td>{{ loop.index }}</td>
+                                    <td>{{ item.ma_dich_vu }}</td>
+                                    <td>{{ item.ten_dich_vu }}</td>
+                                    <td>{{ item.so_luot }}</td>
+                                    <td>{{ item.doanh_thu | vnd }}</td>
+                                    <td>{{ item.ty_trong }}%</td>
+                                </tr>
+                                {% else %}
+                                <tr>
+                                    <td colspan="6" class="text-center text-muted py-3">Chưa có dữ liệu phát sinh trong tháng đã chọn.</td>
+                                </tr>
+                                {% endfor %}
+                                <tr class="table-light font-weight-bold">
+                                    <td colspan="3">Tổng cộng</td>
+                                    <td>{{ thong_ke.chi_tiet | sum(attribute='so_luot') }}</td>
+                                    <td>{{ (thong_ke.chi_tiet | sum(attribute='doanh_thu')) | vnd }}</td>
+                                    <td>{{ '100%' if thong_ke.co_du_lieu else '0%' }}</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-6 mb-3">
+            <div class="card h-100">
+                <div class="card-header bg-light font-weight-bold">Biểu đồ thống kê</div>
+                <div class="card-body">
+                    {% if thong_ke.co_du_lieu %}
+                    <div style="position: relative; height: 280px;">
+                        <canvas id="baoCaoChart"></canvas>
+                    </div>
+                    {% else %}
+                    <div class="alert alert-secondary text-center small mb-0">
+                        Không có dữ liệu giao dịch trong tháng {{ thong_ke.thang }}/{{ thong_ke.nam }}.
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+<script src="{{ url_for('static', filename='js/draw.js') }}"></script>
+<script>
+    const labels = {{ thong_ke.bieu_do_labels | tojson }};
+    const values = {{ thong_ke.bieu_do_values | tojson }};
+    const chartType = "{{ 'bar' if thong_ke.loai_bao_cao == 'doanh_thu' else 'pie' }}";
+    const chartTitle = "{{ 'Doanh thu theo dịch vụ (VNĐ)' if thong_ke.loai_bao_cao == 'doanh_thu' else 'Tần suất sử dụng dịch vụ (lượt)' }}";
+    if (values.length > 0) {
+        drawChart(values, labels, chartTitle, chartType, 'baoCaoChart');
+    }
+</script>
+{% endblock %}

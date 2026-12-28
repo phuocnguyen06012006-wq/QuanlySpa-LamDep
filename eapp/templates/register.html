@@ -1,0 +1,47 @@
+{% extends 'layout/base.html' %}
+
+{% block title %}Đăng ký khách hàng - Quản lý Spa{% endblock %}
+
+{% block content %}
+<h1 class="text-center text-success mt-2">ĐĂNG KÝ KHÁCH HÀNG</h1>
+
+{% if msg %}
+<div class="alert alert-warning mt-3">{{ msg }}</div>
+{% endif %}
+
+<form method="post" action="/register">
+    <div class="form-floating mb-3 mt-3">
+        <input type="text" class="form-control" id="ho_ten" placeholder="Họ và tên" name="ho_ten"
+               value="{{ request.form.get('ho_ten', '') }}" required />
+        <label for="ho_ten">Họ và tên</label>
+    </div>
+    <div class="form-floating mb-3 mt-3">
+        <input type="text" class="form-control" id="so_dien_thoai" placeholder="Số điện thoại" name="so_dien_thoai"
+               value="{{ request.form.get('so_dien_thoai', '') }}" required />
+        <label for="so_dien_thoai">Số điện thoại</label>
+    </div>
+    <div class="form-floating mb-3 mt-3">
+        <input type="email" class="form-control" id="email" placeholder="Email" name="email"
+               value="{{ request.form.get('email', '') }}" />
+        <label for="email">Email (không bắt buộc)</label>
+    </div>
+    <div class="form-floating mb-3 mt-3">
+        <input type="text" class="form-control" id="ten_dang_nhap" placeholder="Tên đăng nhập" name="ten_dang_nhap"
+               value="{{ request.form.get('ten_dang_nhap', '') }}" required />
+        <label for="ten_dang_nhap">Tên đăng nhập</label>
+    </div>
+    <div class="form-floating mb-3 mt-3">
+        <input type="password" class="form-control" id="mat_khau" placeholder="Mật khẩu" name="mat_khau" required />
+        <label for="mat_khau">Mật khẩu</label>
+    </div>
+    <div class="form-floating mb-3 mt-3">
+        <input type="password" class="form-control" id="xac_nhan_mat_khau" placeholder="Xác nhận mật khẩu"
+               name="xac_nhan_mat_khau" required />
+        <label for="xac_nhan_mat_khau">Xác nhận mật khẩu</label>
+    </div>
+    <div class="mb-3 mt-3">
+        <button class="btn btn-success" id="btDangKy" type="submit">Đăng ký</button>
+        <a class="btn btn-outline-secondary ms-2" href="/login">Quay lại</a>
+    </div>
+</form>
+{% endblock %}

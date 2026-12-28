@@ -1,0 +1,128 @@
+{% extends 'layout/base.html' %}
+
+{% block title %}Lập phiếu dịch vụ - Quản lý Spa{% endblock %}
+
+{% block content %}
+<h2 class="text-center fw-bold pb-2 mb-3 border-bottom">LẬP PHIẾU DỊCH VỤ</h2>
+
+<div class="card mb-3">
+    <div class="card-header bg-light fw-bold">Thông tin phiếu dịch vụ</div>
+    <div class="card-body">
+        <form method="post" action="/ktv/phieu-dich-vu" id="frmPhieuDichVu">
+            <div class="mb-3">
+                <label class="form-label small fw-bold" for="cbLichHen">Chọn lịch hẹn đã xác nhận *</label>
+                <select class="form-select form-select-sm" id="cbLichHen" name="ma_lich_hen"
+                        onchange="cbLichHenChange(this.value, true)" required>
+                    {% if ds_lich_phan_cong %}
+                        {% for lh in ds_lich_phan_cong %}
+                        <option value="{{ lh.ma_lich_hen }}"
+                                {% if form_data.get('ma_lich_hen') | string == lh.ma_lich_hen | string %}selected{% endif %}>
+                            #LH-{{ lh.ma_lich_hen }} - {{ lh.khach_hang.ho_ten }} - {{ lh.dich_vu.ten_dich_vu }} ({{ lh.ngay_hen.strftime('%d/%m/%Y') }}, {{ lh.gio_bat_dau.strftime('%H:%M') }} - {{ lh.gio_ket_thuc.strftime('%H:%M') }})
+                        </option>
+                        {% endfor %}
+                    {% else %}
+                        <option value="">(Hiện chưa có lịch hẹn Đã xác nhận nào được phân công)</option>
+                    {% endif %}
+                </select>
+            </div>
+
+            <div class="row g-2 mb-3">
+                <div class="col-md-4">
+                    <label class="form-label small fw-bold" for="txtHoTenKhach">Họ tên khách hàng</label>
+                    <input type="text" class="form-control form-control-sm" id="txtHoTenKhach"
+                           value="{{ chi_tiet.ho_ten_khach if chi_tiet else '' }}" readonly>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-bold" for="txtMaDichVu">Mã dịch vụ</label>
+                    <input type="text" class="form-control form-control-sm" id="txtMaDichVu"
+                           value="{{ chi_tiet.ma_dich_vu if chi_tiet else '' }}" readonly>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold" for="txtTenDichVu">Tên dịch vụ</label>
+                    <input type="text" class="form-control form-control-sm" id="txtTenDichVu"
+                                                      value="{{ chi_tiet.ten_dich_vu if chi_tiet else '' }}" readonly>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold" for="txtDonGia">Đơn giá (VNĐ)</label>
+                    <input type="text" class="form-control form-control-sm" id="txtDonGia"
+                           value="{{ chi_tiet.don_gia | vnd if chi_t else '' }}" readonly>
+                </div>
+            </div>
+
+            <div class="row g-2">
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold" for="txtThoiLuong">Thời lượng thực tế (phút) *</label>
+                    <input type="number" class="form-control form-control-sm" id="txtThoiLuong" name="thoi_luong_thuc_te"
+                           value="{{ form_data.get('thoi_luong_thuc_te', chi_tiet.thoi_luong_mac_dinh if chi_t else '') }}"
+                           placeholder="{{ quy_dinh.thoi_luong_toi_thieu }} - {{ quy_dinh.thoi_luong_toi_da }}" required>
+                    <div class="form-text">Quy định: {{ quy_dinh.thoi_luong_toi_thieu }} - {{ quy_dinh.thoi_luong_toi_da }} phút</div>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label small fw-bold" for="txtGhiChu">Ghi chú chuyên môn <span class="text-muted fw-normal">(Không bắt buộc)</span></label>
+                    <textarea class="form-control form-control-sm" id="txtGhiChu" name="ghi_chu_chuyen_mon" rows="2">{{ form_data.get('ghi_chu_chuyen_mon', '') }}</textarea>
+                </div>
+                <div class="col-md-5">
+                    <label class="form-label small fw-bold" for="txtPhanHoi">Phản hồi của khách hàng <span class="text-muted fw-normal">(Không bắt buộc)</span></label>
+                    <textarea class="form-control form-control-sm" id="txtPhanHoi" name="phan_hoi_khach_hang" rows="2">{{ form_data.get('phan_hoi_khach_hang', '') }}</textarea>
+                </div>
+            </div>
+
+            {% if thong_bao %}
+            <div class="alert alert-{{ 'success' if thanh_cong else 'danger' }} py-2 small mt-3 mb-0" id="notePhieuDichVu">
+                {{ thong_bao }}
+            </div>
+            {% endif %}
+
+            <div class="d-flex justify-content-end mt-3">
+                <button type="button" class="btn btn-outline-secondary btn-sm me-2" onclick="lamMoiFormPhieu()">Làm mới</button>
+                <button type="submit" class="btn btn-primary btn-sm" id="btLuuPhieu"
+                        {% if not ds_lich_phan_cong %}disabled{% endif %}>Lưu phiếu dịch vụ</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header bg-light fw-bold">Danh sách phiếu dịch vụ đã lập</div>
+    <div class="card-body p-2">
+        <div class="table-responsive">
+            <table class="table table-bordered table-hover table-sm align-middle small mb-0">
+                <thead class="table-light text-nowrap">
+                    <tr>
+                        <th>STT</th>
+                        <th>Mã phiếu</th>
+                        <th>Khách hàng</th>
+                        <th>Mã DV</th>
+                        <th>Tên dịch vụ</th>
+                        <th>Thời lượng</th>
+                        <th>Đơn giá (VNĐ)</th>
+                        <th>Ghi chú</th>
+                        <th>Phản hồi</th>
+                        <th>Trạng thái thanh toán</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for p in ds_phieu %}
+                    <tr class="{% if phieu_moi and p.ma_phieu == phieu_moi.ma_phieu %}table-primary fw-bold{% endif %}">
+                        <td>{{ loop.index }}</td>
+                        <td class="text-nowrap">PDV-{{ '%03d' % p.ma_phieu }}</td>
+                        <td>{{ p.lich_hen.khach_hang.ho_ten }}</td>
+                        <td>{{ p.lich_hen.ma_dich_vu }}</td>
+                        <td>{{ p.lich_hen.dich_vu.ten_dich_vu }}</td>
+                        <td class="text-nowrap">{{ p.thoi_luong_thuc_te }} phút</td>
+                        <td class="text-nowrap">{{ p.don_gia | vnd }}</td>
+                        <td>{{ p.ghi_chu_chuyen_mon or '(Không có)' }}</td>
+                        <td>{{ p.phan_hoi_khach_hang or '(Không có)' }}</td>
+                        <td class="text-nowrap">{{ p.trang_thai_thanh_toan }}</td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="10" class="text-center text-muted py-3">Chưa có phiếu dịch vụ nào được lập.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}
